@@ -15,8 +15,8 @@
     "watch-js": "watchify src/playground.ts -p [tsify] -v --debug -o dist/bundle.js",
     "build": "npm run prep && npm run build-js && npm run build-css && npm run build-html",
     "watch": "npm run prep && concurrently \"npm run watch-js\" \"npm run watch-css\" \"npm run watch-html\"",
-    "serve": "npx serve dist/",
-    "serve-watch": "concurrently \"npx serve dist/\" \"npm run watch\""
+    "serve": "npx serve dist/ -l 5001",
+    "serve-watch": "concurrently \"npx serve dist/ -l 5001\" \"npm run watch\""
   },
   "devDependencies": {
     "@types/d3": "^3.5.34",

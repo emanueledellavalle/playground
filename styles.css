@@ -824,6 +824,11 @@ g.train circle {
   fill-opacity: 0.9;
 }
 
+ g.past circle {
+  stroke: none;
+  fill-opacity: 0.25;
+}
+
  g.test circle {
   stroke-width: 1;
   stroke: black;
@@ -991,4 +996,59 @@ footer .links a:hover {
 /* Keep grey focus circle for non-start values */
 #main-part .mdl-slider.is-upgraded:focus:not(:active)::-webkit-slider-thumb {
   box-shadow: 0 0 0 10px rgba(0,0,0, 0.12);
+}
+
+/* Continual learning controls and per-task loss readout. */
+
+/* The Data column is narrow, so these labels wrap. Material's checkbox has a
+   fixed 24px height, which makes a wrapped label overlap whatever follows. */
+.ui-continual .mdl-checkbox {
+  height: auto;
+  min-height: 24px;
+  margin-bottom: 10px;
+}
+
+.ui-continual .mdl-checkbox__label.label {
+  line-height: 1.4em;
+  display: inline-block;
+  vertical-align: top;
+}
+
+.ui-continual {
+  margin-top: 12px;
+}
+
+#continual-controls {
+  margin-top: 8px;
+}
+
+#continual-controls p {
+  margin: 6px 0 4px 0;
+}
+
+/* Sits between the fixed-height metrics block and the heat map. */
+#task-losses {
+  clear: both;
+  margin: 2px 0 10px 0;
+  font-size: 11px;
+  color: #777;
+}
+
+#task-losses .task-loss {
+  line-height: 1.6em;
+  white-space: nowrap;
+}
+
+#task-losses .swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 1px;
+  vertical-align: middle;
+}
+
+#task-losses .value {
+  font-weight: 500;
+  color: #333;
 }

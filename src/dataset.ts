@@ -241,37 +241,74 @@ function dist(a: Point, b: Point): number {
 }
 
 
-/* provo ad aggiungere un dataset */
-
+/**
+ * Two interleaving half circles, the classic "two moons" benchmark.
+ *
+ * The textbook construction lives in a roughly unit-sized box, so it is
+ * centred and scaled here to fill the [-6, 6] input domain that the rest of
+ * the playground uses. The two moons are point reflections of each other
+ * through the centre, which is what makes a rotated copy of this dataset a
+ * useful second task: the input distribution keeps the same shape while the
+ * decision boundary that fits it moves.
+ *
+ * @param rotationDeg Rotation of the whole dataset around its centre. At 0
+ *     this is the standard two moons; at 180 the shape maps onto itself with
+ *     the two labels swapped, which is the hardest possible second task.
+ */
 export function classifyTwoMoonsData(
-  numSamples: number,
-  noise: number
-): Example2D[] {
-
+    numSamples: number, noise: number, rotationDeg = 0): Example2D[] {
   let points: Example2D[] = [];
   let half = Math.floor(numSamples / 2);
 
-  for (let i = 0; i < half; i++) {
-    let t = Math.random() * Math.PI;
+  // Centre of the raw construction, and the factor that stretches it to the
+  // same extent as the other datasets.
+  let centerX = 0.5;
+  let centerY = 0.25;
+  let scale = 3.5;
 
-    // Prima luna
-    let x1 = Math.cos(t);
-    let y1 = Math.sin(t);
-    points.push({
-      x: x1 + randUniform(-1, 1) * noise,
-      y: y1 + randUniform(-1, 1) * noise,
-      label: 1
-    });
+  let theta = rotationDeg * Math.PI / 180;
+  let cosT = Math.cos(theta);
+  let sinT = Math.sin(theta);
 
-    // Seconda luna
-    let x2 = 1 - Math.cos(t);
-    let y2 = 0.5 - Math.sin(t);
+  function addPoint(rawX: number, rawY: number, label: number) {
+    let x = (rawX - centerX) * scale;
+    let y = (rawY - centerY) * scale;
     points.push({
-      x: x2 + randUniform(-1, 1) * noise,
-      y: y2 + randUniform(-1, 1) * noise,
-      label: -1
+      x: x * cosT - y * sinT + randUniform(-1, 1) * noise * scale,
+      y: x * sinT + y * cosT + randUniform(-1, 1) * noise * scale,
+      label: label
     });
   }
 
+  for (let i = 0; i < half; i++) {
+    let t = Math.random() * Math.PI;
+    // Upper moon.
+    addPoint(Math.cos(t), Math.sin(t), 1);
+    // Lower moon: the upper one reflected through the centre.
+    addPoint(1 - Math.cos(t), 0.5 - Math.sin(t), -1);
+  }
+
   return points;
+}
+
+/**
+ * Two moons turned by a quarter turn. Same shape, different orientation, so a
+ * single network can in principle fit this and the unrotated version at once.
+ * Any loss of accuracy on the first one is therefore forgetting rather than
+ * an impossible request.
+ */
+export function classifyTwoMoonsRot90Data(
+    numSamples: number, noise: number): Example2D[] {
+  return classifyTwoMoonsData(numSamples, noise, 90);
+}
+
+/**
+ * Two moons turned by a half turn. The point symmetry of the construction
+ * means this is the same shape with both labels swapped, so no single network
+ * can fit it together with the unrotated version. Useful to show the extreme
+ * case, where interference is not forgetting but outright contradiction.
+ */
+export function classifyTwoMoonsRot180Data(
+    numSamples: number, noise: number): Example2D[] {
+  return classifyTwoMoonsData(numSamples, noise, 180);
 }

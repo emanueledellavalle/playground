@@ -41,6 +41,8 @@ export let datasets: {[key: string]: dataset.DataGenerator} = {
   "gauss": dataset.classifyTwoGaussData,
   "spiral": dataset.classifySpiralData,
   "twoMoons": dataset.classifyTwoMoonsData,
+  "twoMoonsRot90": dataset.classifyTwoMoonsRot90Data,
+  "twoMoonsRot180": dataset.classifyTwoMoonsRot180Data,
 };
 
 /** A map between dataset names and functions that generate regression data. */
@@ -109,6 +111,11 @@ export class State {
     {name: "regularization", type: Type.OBJECT, keyMap: regularizations},
     {name: "batchSize", type: Type.NUMBER},
     {name: "dataset", type: Type.OBJECT, keyMap: datasets},
+    {name: "dataset2", type: Type.OBJECT, keyMap: datasets},
+    {name: "continual", type: Type.BOOLEAN},
+    {name: "epochsPerTask", type: Type.NUMBER},
+    {name: "cyclic", type: Type.BOOLEAN},
+    {name: "showPastTasks", type: Type.BOOLEAN},
     {name: "regDataset", type: Type.OBJECT, keyMap: regDatasets},
     {name: "learningRate", type: Type.NUMBER},
     {name: "regularizationRate", type: Type.NUMBER},
@@ -162,6 +169,17 @@ export class State {
   cosY = false;
   sinY = false;
   dataset: dataset.DataGenerator = dataset.classifyCircleData;
+
+  /** Second task of the continual learning sequence. */
+  dataset2: dataset.DataGenerator = dataset.classifyTwoMoonsRot90Data;
+  /** Whether to train on a sequence of tasks instead of a single one. */
+  continual = false;
+  /** Number of epochs spent on each task before switching. */
+  epochsPerTask = 50;
+  /** Whether the sequence revisits earlier tasks once it reaches the end. */
+  cyclic = false;
+  /** Whether the heat map also shows the points of the other tasks. */
+  showPastTasks = true;
   regDataset: dataset.DataGenerator = dataset.regressPlane;
   seed: string;
 

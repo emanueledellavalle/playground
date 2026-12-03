@@ -163,8 +163,14 @@ limitations under the License.
           <div class="dataset" title="Spiral">
             <canvas class="data-thumbnail" data-dataset="spiral"></canvas>
           </div>
-          <div class="dataset" title="twoMoons">
+          <div class="dataset" title="Two moons">
             <canvas class="data-thumbnail" data-dataset="twoMoons"></canvas>
+          </div>
+          <div class="dataset" title="Two moons, quarter turn">
+            <canvas class="data-thumbnail" data-dataset="twoMoonsRot90"></canvas>
+          </div>
+          <div class="dataset" title="Two moons, half turn">
+            <canvas class="data-thumbnail" data-dataset="twoMoonsRot180"></canvas>
           </div>
           <div class="dataset" title="Plane">
             <canvas class="data-thumbnail" data-regDataset="reg-plane"></canvas>
@@ -172,6 +178,52 @@ limitations under the License.
           <div class="dataset" title="Multi gaussian">
             <canvas class="data-thumbnail" data-regDataset="reg-gauss"></canvas>
           </div>
+        </div>
+      </div>
+      <div class="ui-continual">
+        <label class="mdl-checkbox mdl-js-checkbox mdl-js-ripple-effect" for="continual">
+          <input type="checkbox" id="continual" class="mdl-checkbox__input">
+          <span class="mdl-checkbox__label label">Continual learning</span>
+        </label>
+        <div id="continual-controls">
+          <p>Which dataset is the second task?</p>
+          <div class="dataset-list">
+          <div class="dataset" title="Circle">
+            <canvas class="data-thumbnail" data-dataset2="circle"></canvas>
+          </div>
+          <div class="dataset" title="Exclusive or">
+            <canvas class="data-thumbnail" data-dataset2="xor"></canvas>
+          </div>
+          <div class="dataset" title="Gaussian">
+            <canvas class="data-thumbnail" data-dataset2="gauss"></canvas>
+          </div>
+          <div class="dataset" title="Spiral">
+            <canvas class="data-thumbnail" data-dataset2="spiral"></canvas>
+          </div>
+          <div class="dataset" title="Two moons">
+            <canvas class="data-thumbnail" data-dataset2="twoMoons"></canvas>
+          </div>
+          <div class="dataset" title="Two moons, quarter turn">
+            <canvas class="data-thumbnail" data-dataset2="twoMoonsRot90"></canvas>
+          </div>
+          <div class="dataset" title="Two moons, half turn">
+            <canvas class="data-thumbnail" data-dataset2="twoMoonsRot180"></canvas>
+          </div>
+          </div>
+          <div class="ui-epochsPerTask">
+            <label for="epochsPerTask">Epochs per task:&nbsp;&nbsp;<span class="value">XX</span></label>
+            <p class="slider">
+              <input class="mdl-slider mdl-js-slider" type="range" id="epochsPerTask" min="10" max="300" step="10">
+            </p>
+          </div>
+          <label class="mdl-checkbox mdl-js-checkbox mdl-js-ripple-effect" for="cyclic">
+            <input type="checkbox" id="cyclic" class="mdl-checkbox__input">
+            <span class="mdl-checkbox__label label">Cycle tasks</span>
+          </label>
+          <label class="mdl-checkbox mdl-js-checkbox mdl-js-ripple-effect" for="show-past-tasks">
+            <input type="checkbox" id="show-past-tasks" class="mdl-checkbox__input" checked>
+            <span class="mdl-checkbox__label label">Show other tasks</span>
+          </label>
         </div>
       </div>
       <div>
@@ -276,6 +328,7 @@ limitations under the License.
         </div>
         <div id="linechart"></div>
       </div>
+      <div id="task-losses"></div>
       <div id="heatmap"></div>
       <div style="float:left;margin-top:20px">
         <div style="display:flex; align-items:center;">

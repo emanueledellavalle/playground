@@ -25,7 +25,7 @@ import {
   getKeyFromValue,
   Problem
 } from "./state";
-import {Example2D, shuffle} from "./dataset";
+import {DataGenerator, Example2D, shuffle} from "./dataset";
 import {AppendingLineChart} from "./linechart";
 import * as d3 from 'd3';
 
@@ -175,6 +175,27 @@ let player = new Player();
 let lineChart = new AppendingLineChart(d3.select("#linechart"),
     ["#777", "black"]);
 
+/**
+ * One task of a continual learning sequence: a dataset drawn from its own
+ * generator, with its own train/test split. The network sees one task at a
+ * time, but is evaluated on all of them at every step.
+ */
+type Task = {
+  key: string;
+  train: Example2D[];
+  test: Example2D[];
+};
+
+/** Colors used for the per-task loss curves, in task order. */
+const TASK_COLORS = ["#0877bd", "#f59322", "#2ca02c", "#9467bd"];
+
+/** The task sequence. Outside continual mode this holds a single task. */
+let tasks: Task[] = [];
+/** Index of the task the network is currently training on. */
+let activeTaskIdx = 0;
+/** Test loss on every task, recomputed at each step. */
+let lossPerTask: number[] = [];
+
 function makeGUI() {
   d3.select("#reset-button").on("click", () => {
     reset();
@@ -225,6 +246,63 @@ function makeGUI() {
   d3.select(`canvas[data-dataset=${datasetKey}]`)
     .classed("selected", true);
 
+  // Continual learning controls.
+  let continual = d3.select("#continual").on("change", function() {
+    state.continual = this.checked;
+    state.serialize();
+    userHasInteracted();
+    updateContinualControlsUI();
+    generateData();
+    parametersChanged = true;
+    reset();
+  });
+  continual.property("checked", state.continual);
+
+  let dataThumbnails2 = d3.selectAll("canvas[data-dataset2]");
+  dataThumbnails2.on("click", function() {
+    let newDataset = datasets[this.dataset.dataset2];
+    if (newDataset === state.dataset2) {
+      return; // No-op.
+    }
+    state.dataset2 = newDataset;
+    dataThumbnails2.classed("selected", false);
+    d3.select(this).classed("selected", true);
+    generateData();
+    parametersChanged = true;
+    reset();
+  });
+  d3.select(`canvas[data-dataset2=${getKeyFromValue(datasets, state.dataset2)}]`)
+    .classed("selected", true);
+
+  let epochsPerTask = d3.select("#epochsPerTask").on("input", function() {
+    state.epochsPerTask = +this.value;
+    d3.select("label[for='epochsPerTask'] .value").text(this.value);
+    state.serialize();
+    userHasInteracted();
+    parametersChanged = true;
+    reset();
+  });
+  epochsPerTask.property("value", state.epochsPerTask);
+  d3.select("label[for='epochsPerTask'] .value").text(state.epochsPerTask);
+
+  let cyclic = d3.select("#cyclic").on("change", function() {
+    state.cyclic = this.checked;
+    state.serialize();
+    userHasInteracted();
+    parametersChanged = true;
+    reset();
+  });
+  cyclic.property("checked", state.cyclic);
+
+  let showPastTasks = d3.select("#show-past-tasks").on("change", function() {
+    state.showPastTasks = this.checked;
+    state.serialize();
+    updateDataPointsUI();
+  });
+  showPastTasks.property("checked", state.showPastTasks);
+
+  updateContinualControlsUI();
+
   let regDataThumbnails = d3.selectAll("canvas[data-regDataset]");
   regDataThumbnails.on("click", function() {
     let newDataset = regDatasets[this.dataset.regdataset];
@@ -268,7 +346,7 @@ function makeGUI() {
     state.showTestData = this.checked;
     state.serialize();
     userHasInteracted();
-    heatMap.updateTestPoints(state.showTestData ? testData : []);
+    updateDataPointsUI();
   });
   // Check/uncheck the checkbox according to the current state.
   showTestData.property("checked", state.showTestData);
@@ -883,7 +961,40 @@ function updateUI(firstStep = false) {
   d3.select("#loss-train").text(humanReadable(lossTrain));
   d3.select("#loss-test").text(humanReadable(lossTest));
   d3.select("#iter-number").text(addCommas(zeroPad(iter)));
-  lineChart.addDataPoint([lossTrain, lossTest]);
+  lineChart.addDataPoint(
+      isContinual() ? lossPerTask : [lossTrain, lossTest]);
+  updateTaskLossUI(humanReadable);
+}
+
+/** Writes one loss figure per task, next to the chart. */
+function updateTaskLossUI(format: (n: number) => string): void {
+  let container = d3.select("#task-losses");
+  container.style("display", isContinual() ? null : "none");
+  if (!isContinual()) {
+    return;
+  }
+  let rows = container.selectAll("div.task-loss").data(tasks);
+  rows.enter().append("div").attr("class", "task-loss");
+  rows.html((task: Task, i: number) => {
+    let color = TASK_COLORS[i % TASK_COLORS.length];
+    let active = i === activeTaskIdx ? " &#9664;" : "";
+    return `<span class="swatch" style="background:${color}"></span>` +
+        `Task ${i + 1} (${task.key}): ` +
+        `<span class="value">${format(lossPerTask[i] || 0)}</span>${active}`;
+  });
+  rows.exit().remove();
+}
+
+/**
+ * Rebuilds the loss chart, because the number of curves changes with the
+ * number of tasks.
+ */
+function rebuildLineChart(): void {
+  d3.select("#linechart").html("");
+  let colors = isContinual() ?
+      tasks.map((task, i) => TASK_COLORS[i % TASK_COLORS.length]) :
+      ["#777", "black"];
+  lineChart = new AppendingLineChart(d3.select("#linechart"), colors);
 }
 
 function constructInputIds(): string[] {
@@ -908,6 +1019,12 @@ function constructInput(x: number, y: number): number[] {
 
 function oneStep(): void {
   iter++;
+  // Move to the next task when the schedule says so.
+  let idx = currentTaskIdx();
+  if (idx !== activeTaskIdx) {
+    selectTask(idx);
+    lineChart.addMarker();
+  }
   trainData.forEach((point, i) => {
     let input = constructInput(point.x, point.y);
     nn.forwardProp(network, input);
@@ -916,9 +1033,12 @@ function oneStep(): void {
       nn.updateWeights(network, state.learningRate, state.regularizationRate);
     }
   });
-  // Compute the loss.
+  // Compute the loss on the active task, and on every task seen so far. The
+  // second one is what makes forgetting visible: it keeps measuring tasks the
+  // network is no longer being trained on.
   lossTrain = getLoss(network, trainData);
   lossTest = getLoss(network, testData);
+  lossPerTask = tasks.map(task => getLoss(network, task.test));
   updateUI();
 }
 
@@ -938,7 +1058,7 @@ export function getOutputWeights(network: nn.Node[][]): number[] {
 }
 
 function reset(onStartup=false) {
-  lineChart.reset();
+  rebuildLineChart();
   state.serialize();
   if (!onStartup) {
     userHasInteracted();
@@ -957,8 +1077,10 @@ function reset(onStartup=false) {
       nn.Activations.LINEAR : nn.Activations.TANH;
   network = nn.buildNetwork(shape, state.activation, outputActivation,
       state.regularization, constructInputIds(), state.initZero);
+  selectTask(currentTaskIdx());
   lossTrain = getLoss(network, trainData);
   lossTest = getLoss(network, testData);
+  lossPerTask = tasks.map(task => getLoss(network, task.test));
   drawNetwork(network);
   updateUI(true);
 };
@@ -990,6 +1112,17 @@ function initTutorial() {
   });
 }
 
+/**
+ * The task sequence only makes sense for classification, and the extra
+ * controls are noise until continual learning is switched on.
+ */
+function updateContinualControlsUI(): void {
+  let isClassification = state.problem === Problem.CLASSIFICATION;
+  d3.select(".ui-continual").style("display", isClassification ? null : "none");
+  d3.select("#continual-controls")
+    .style("display", isClassification && state.continual ? null : "none");
+}
+
 function drawDatasetThumbnails() {
   function renderThumbnail(canvas, dataGenerator) {
     let w = 100;
@@ -1008,10 +1141,17 @@ function drawDatasetThumbnails() {
 
   if (state.problem === Problem.CLASSIFICATION) {
     for (let dataset in datasets) {
+      let dataGenerator = datasets[dataset];
       let canvas: any =
           document.querySelector(`canvas[data-dataset=${dataset}]`);
-      let dataGenerator = datasets[dataset];
-      renderThumbnail(canvas, dataGenerator);
+      if (canvas != null) {
+        renderThumbnail(canvas, dataGenerator);
+      }
+      let canvas2: any =
+          document.querySelector(`canvas[data-dataset2=${dataset}]`);
+      if (canvas2 != null) {
+        renderThumbnail(canvas2, dataGenerator);
+      }
     }
   }
   if (state.problem === Problem.REGRESSION) {
@@ -1064,6 +1204,68 @@ function hideControls() {
     .attr("href", window.location.href);
 }
 
+/**
+ * The generators making up the current task sequence. Regression and the
+ * single-task mode both yield a sequence of length one, so the rest of the
+ * code can treat every case the same way.
+ */
+/**
+ * Whether the task sequence is actually in effect. The checkbox alone is not
+ * enough: a sequence of tasks only makes sense for classification, and the
+ * list of tasks has to have been built already.
+ */
+function isContinual(): boolean {
+  return state.continual && state.problem === Problem.CLASSIFICATION &&
+      tasks.length > 1;
+}
+
+function taskGenerators(): DataGenerator[] {
+  if (state.problem === Problem.REGRESSION) {
+    return [state.regDataset];
+  }
+  return state.continual ? [state.dataset, state.dataset2] : [state.dataset];
+}
+
+/**
+ * Which task the network should be training on at the current iteration.
+ * Training spends `epochsPerTask` iterations on each task in turn. Once the
+ * last task is reached the sequence either stays there or starts over,
+ * depending on whether cyclic mode is on.
+ */
+function currentTaskIdx(): number {
+  if (!isContinual()) {
+    return 0;
+  }
+  let block = Math.floor(iter / state.epochsPerTask);
+  return state.cyclic ?
+      block % tasks.length : Math.min(block, tasks.length - 1);
+}
+
+/** Points the network is training on move to the foreground. */
+function selectTask(idx: number): void {
+  if (tasks.length === 0) {
+    return;
+  }
+  activeTaskIdx = idx;
+  trainData = tasks[idx].train;
+  testData = tasks[idx].test;
+  updateDataPointsUI();
+}
+
+function updateDataPointsUI(): void {
+  heatMap.updatePoints(trainData);
+  heatMap.updateTestPoints(state.showTestData ? testData : []);
+  let past: Example2D[] = [];
+  if (isContinual() && state.showPastTasks) {
+    tasks.forEach((task, i) => {
+      if (i !== activeTaskIdx) {
+        past = past.concat(task.train);
+      }
+    });
+  }
+  heatMap.updatePastPoints(past);
+}
+
 function generateData(firstTime = false) {
   if (!firstTime) {
     // Change the seed.
@@ -1074,17 +1276,20 @@ function generateData(firstTime = false) {
   Math.seedrandom(state.seed);
   let numSamples = (state.problem === Problem.REGRESSION) ?
       NUM_SAMPLES_REGRESS : NUM_SAMPLES_CLASSIFY;
-  let generator = state.problem === Problem.CLASSIFICATION ?
-      state.dataset : state.regDataset;
-  let data = generator(numSamples, state.noise / 100);
-  // Shuffle the data in-place.
-  shuffle(data);
-  // Split into train and test data.
-  let splitIndex = Math.floor(data.length * state.percTrainData / 100);
-  trainData = data.slice(0, splitIndex);
-  testData = data.slice(splitIndex);
-  heatMap.updatePoints(trainData);
-  heatMap.updateTestPoints(state.showTestData ? testData : []);
+  tasks = taskGenerators().map((generator, i) => {
+    let data = generator(numSamples, state.noise / 100);
+    // Shuffle the data in-place.
+    shuffle(data);
+    // Split into train and test data.
+    let splitIndex = Math.floor(data.length * state.percTrainData / 100);
+    return {
+      key: getKeyFromValue(datasets, generator) || `task ${i + 1}`,
+      train: data.slice(0, splitIndex),
+      test: data.slice(splitIndex)
+    };
+  });
+  lossPerTask = tasks.map(() => 0);
+  selectTask(currentTaskIdx());
 }
 
 let firstInteraction = true;

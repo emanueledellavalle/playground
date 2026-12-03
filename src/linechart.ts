@@ -36,6 +36,11 @@ export class AppendingLineChart {
   private minY = Number.MAX_VALUE;
   private maxY = Number.MIN_VALUE;
 
+  /** X positions at which a vertical reference line is drawn. */
+  private markers: number[] = [];
+  private markerGroup;
+  private chartHeight: number;
+
   constructor(container, lineColors: string[]) {
     this.lineColors = lineColors;
     this.numLines = lineColors.length;
@@ -60,6 +65,9 @@ export class AppendingLineChart {
       .append("g")
         .attr("transform", `translate(${margin.left},${margin.top})`);
 
+    this.chartHeight = height;
+    this.markerGroup = this.svg.append("g").attr("class", "markers");
+
     this.paths = new Array(this.numLines);
     for (let i = 0; i < this.numLines; i++) {
       this.paths[i] = this.svg.append("path")
@@ -74,6 +82,7 @@ export class AppendingLineChart {
 
   reset() {
     this.data = [];
+    this.markers = [];
     this.redraw();
     this.minY = Number.MAX_VALUE;
     this.maxY = Number.MIN_VALUE;
@@ -92,6 +101,33 @@ export class AppendingLineChart {
     this.redraw();
   }
 
+  /**
+   * Draws a vertical reference line at the current end of the series. Used to
+   * mark the point where training moves from one task to the next.
+   */
+  addMarker(): void {
+    this.markers.push(this.data.length);
+    this.redrawMarkers();
+  }
+
+  private redrawMarkers() {
+    let selection = this.markerGroup.selectAll("line").data(this.markers);
+    selection.enter().append("line");
+    selection
+      .attr({
+        x1: (d: number) => this.xScale(d),
+        x2: (d: number) => this.xScale(d),
+        y1: 0,
+        y2: this.chartHeight
+      })
+      .style({
+        "stroke": "#999",
+        "stroke-width": "1px",
+        "stroke-dasharray": "2,2"
+      });
+    selection.exit().remove();
+  }
+
   private redraw() {
     // Adjust the x and y domain.
     this.xScale.domain([1, this.data.length]);
@@ -105,5 +141,6 @@ export class AppendingLineChart {
     for (let i = 0; i < this.numLines; i++) {
       this.paths[i].datum(this.data).attr("d", getPathMap(i));
     }
+    this.redrawMarkers();
   }
 }

@@ -110,6 +110,8 @@ export class HeatMap {
       }).append("g")
         .attr("transform", `translate(${padding},${padding})`);
 
+      // Appended first so that it renders underneath the active task.
+      this.svg.append("g").attr("class", "past");
       this.svg.append("g").attr("class", "train");
       this.svg.append("g").attr("class", "test");
     }
@@ -133,6 +135,18 @@ export class HeatMap {
         .attr("transform", "translate(" + (width - 2 * padding) + ",0)")
         .call(yAxis);
     }
+  }
+
+  /**
+   * Shows points belonging to tasks the network is not training on right now.
+   * They are drawn faded and behind the active task, so the decision boundary
+   * can be read against data the network has stopped seeing.
+   */
+  updatePastPoints(points: Example2D[]): void {
+    if (this.settings.noSvg) {
+      throw Error("Can't add points since noSvg=true");
+    }
+    this.updateCircles(this.svg.select("g.past"), points);
   }
 
   updateTestPoints(points: Example2D[]): void {
