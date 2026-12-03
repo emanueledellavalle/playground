@@ -239,3 +239,39 @@ function dist(a: Point, b: Point): number {
   let dy = a.y - b.y;
   return Math.sqrt(dx * dx + dy * dy);
 }
+
+
+/* provo ad aggiungere un dataset */
+
+export function classifyTwoMoonsData(
+  numSamples: number,
+  noise: number
+): Example2D[] {
+
+  let points: Example2D[] = [];
+  let half = Math.floor(numSamples / 2);
+
+  for (let i = 0; i < half; i++) {
+    let t = Math.random() * Math.PI;
+
+    // Prima luna
+    let x1 = Math.cos(t);
+    let y1 = Math.sin(t);
+    points.push({
+      x: x1 + randUniform(-1, 1) * noise,
+      y: y1 + randUniform(-1, 1) * noise,
+      label: 1
+    });
+
+    // Seconda luna
+    let x2 = 1 - Math.cos(t);
+    let y2 = 0.5 - Math.sin(t);
+    points.push({
+      x: x2 + randUniform(-1, 1) * noise,
+      y: y2 + randUniform(-1, 1) * noise,
+      label: -1
+    });
+  }
+
+  return points;
+}

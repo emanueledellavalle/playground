@@ -40,6 +40,7 @@ export let datasets: {[key: string]: dataset.DataGenerator} = {
   "xor": dataset.classifyXORData,
   "gauss": dataset.classifyTwoGaussData,
   "spiral": dataset.classifySpiralData,
+  "twoMoons": dataset.classifyTwoMoonsData,
 };
 
 /** A map between dataset names and functions that generate regression data. */
