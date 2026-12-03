@@ -829,6 +829,13 @@ g.train circle {
   fill-opacity: 0.25;
 }
 
+ g.replay circle {
+  stroke: #444;
+  stroke-width: 1.5;
+  stroke-opacity: 0.9;
+  fill-opacity: 1;
+}
+
  g.test circle {
   stroke-width: 1;
   stroke: black;

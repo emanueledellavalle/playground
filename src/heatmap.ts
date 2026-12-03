@@ -112,6 +112,7 @@ export class HeatMap {
 
       // Appended first so that it renders underneath the active task.
       this.svg.append("g").attr("class", "past");
+      this.svg.append("g").attr("class", "replay");
       this.svg.append("g").attr("class", "train");
       this.svg.append("g").attr("class", "test");
     }
@@ -147,6 +148,18 @@ export class HeatMap {
       throw Error("Can't add points since noSvg=true");
     }
     this.updateCircles(this.svg.select("g.past"), points);
+  }
+
+  /**
+   * Shows the examples held in the replay buffer. They are a subset of the
+   * points already on screen, drawn solid so that it is clear how few of them
+   * are keeping the earlier boundary alive.
+   */
+  updateReplayPoints(points: Example2D[]): void {
+    if (this.settings.noSvg) {
+      throw Error("Can't add points since noSvg=true");
+    }
+    this.updateCircles(this.svg.select("g.replay"), points);
   }
 
   updateTestPoints(points: Example2D[]): void {

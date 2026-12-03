@@ -210,6 +210,24 @@ let baselineAcc: number[] = [];
 /** How many task switches have happened since the last reset. */
 let switchCount = 0;
 
+/** An example kept for rehearsal, with the task it came from. */
+type ReplayEntry = {
+  point: Example2D;
+  task: number;
+};
+
+/**
+ * The rehearsal memory. It is filled by reservoir sampling over the training
+ * sets of the tasks, each added once when its task is first reached, so the
+ * buffer ends up holding a roughly even sample of everything seen so far
+ * without ever being told where the task boundaries are.
+ */
+let replayBuffer: ReplayEntry[] = [];
+/** How many examples the reservoir has been offered, its n. */
+let replaySeen = 0;
+/** Which tasks have already been offered to the reservoir. */
+let replayAdded: boolean[] = [];
+
 function makeGUI() {
   d3.select("#reset-button").on("click", () => {
     reset();
@@ -307,6 +325,26 @@ function makeGUI() {
     reset();
   });
   cyclic.property("checked", state.cyclic);
+
+  let replay = d3.select("#replay").on("change", function() {
+    state.replay = this.checked;
+    state.serialize();
+    userHasInteracted();
+    parametersChanged = true;
+    reset();
+  });
+  replay.property("checked", state.replay);
+
+  let bufferSize = d3.select("#bufferSize").on("input", function() {
+    state.bufferSize = +this.value;
+    d3.select("label[for='bufferSize'] .value").text(this.value);
+    state.serialize();
+    userHasInteracted();
+    parametersChanged = true;
+    reset();
+  });
+  bufferSize.property("value", state.bufferSize);
+  d3.select("label[for='bufferSize'] .value").text(state.bufferSize);
 
   let showPastTasks = d3.select("#show-past-tasks").on("change", function() {
     state.showPastTasks = this.checked;
@@ -1018,7 +1056,12 @@ function updateTaskLossUI(format: (n: number) => string): void {
         `T${i + 1} ${task.key}: loss ` +
         `<span class="value">${format(lossPerTask[i] || 0)}</span>` +
         ` &middot; acc <span class="value">` +
-        `${(accPerTask[i] || 0).toFixed(2)}</span>${active}`;
+        `${(accPerTask[i] || 0).toFixed(2)}</span>` +
+        (isReplaying() ?
+            ` &middot; mem <span class="value">` +
+            `${replayBuffer.filter(entry => entry.task === i).length}` +
+            `</span>` : "") +
+        active;
   });
   rows.exit().remove();
 }
@@ -1169,6 +1212,13 @@ function constructInput(x: number, y: number): number[] {
   return input;
 }
 
+/** One forward and backward pass, accumulating the gradient. */
+function trainOnPoint(point: Example2D): void {
+  let input = constructInput(point.x, point.y);
+  nn.forwardProp(network, input);
+  nn.backProp(network, point.label, nn.Errors.SQUARE);
+}
+
 function oneStep(): void {
   iter++;
   // Move to the next task when the schedule says so.
@@ -1182,9 +1232,14 @@ function oneStep(): void {
     lineChart.addMarker();
   }
   trainData.forEach((point, i) => {
-    let input = constructInput(point.x, point.y);
-    nn.forwardProp(network, input);
-    nn.backProp(network, point.label, nn.Errors.SQUARE);
+    trainOnPoint(point);
+    // Experience replay: alongside each incoming example, rehearse one drawn
+    // from memory. Both land in the same accumulated gradient, and
+    // updateWeights averages over the count, so the step size is unchanged.
+    if (isReplaying() && replayBuffer.length > 0) {
+      let drawn = replayBuffer[Math.floor(Math.random() * replayBuffer.length)];
+      trainOnPoint(drawn.point);
+    }
     if ((i + 1) % state.batchSize === 0) {
       nn.updateWeights(network, state.learningRate, state.regularizationRate);
     }
@@ -1234,6 +1289,7 @@ function reset(onStartup=false) {
       nn.Activations.LINEAR : nn.Activations.TANH;
   network = nn.buildNetwork(shape, state.activation, outputActivation,
       state.regularization, constructInputIds(), state.initZero);
+  clearReplayBuffer();
   selectTask(currentTaskIdx());
   lossTrain = getLoss(network, trainData);
   lossTest = getLoss(network, testData);
@@ -1404,6 +1460,36 @@ function currentTaskIdx(): number {
       block % tasks.length : Math.min(block, tasks.length - 1);
 }
 
+/** Whether examples are being rehearsed from the buffer. */
+function isReplaying(): boolean {
+  return isContinual() && state.replay && state.bufferSize > 0;
+}
+
+/**
+ * Offers a task's training set to the reservoir. Each example replaces a
+ * random slot with probability bufferSize / replaySeen, which keeps the buffer
+ * a uniform sample of everything offered so far.
+ */
+function addToReplayBuffer(points: Example2D[], task: number): void {
+  for (let i = 0; i < points.length; i++) {
+    replaySeen++;
+    if (replayBuffer.length < state.bufferSize) {
+      replayBuffer.push({point: points[i], task: task});
+    } else {
+      let slot = Math.floor(Math.random() * replaySeen);
+      if (slot < state.bufferSize) {
+        replayBuffer[slot] = {point: points[i], task: task};
+      }
+    }
+  }
+}
+
+function clearReplayBuffer(): void {
+  replayBuffer = [];
+  replaySeen = 0;
+  replayAdded = tasks.map(() => false);
+}
+
 /** Points the network is training on move to the foreground. */
 function selectTask(idx: number): void {
   if (tasks.length === 0) {
@@ -1412,6 +1498,10 @@ function selectTask(idx: number): void {
   activeTaskIdx = idx;
   trainData = tasks[idx].train;
   testData = tasks[idx].test;
+  if (!replayAdded[idx]) {
+    replayAdded[idx] = true;
+    addToReplayBuffer(tasks[idx].train, idx);
+  }
   updateDataPointsUI();
 }
 
@@ -1427,6 +1517,8 @@ function updateDataPointsUI(): void {
     });
   }
   heatMap.updatePastPoints(past);
+  heatMap.updateReplayPoints(
+      isReplaying() ? replayBuffer.map(entry => entry.point) : []);
 }
 
 function generateData(firstTime = false) {

@@ -21,6 +21,14 @@ a good place to watch a boundary being overwritten rather than read about it.
 - **The other task, faded.** The heat map keeps drawing the points of the tasks
   the network is no longer being trained on, so the boundary can be read
   against data it used to fit.
+- **Replay, the first remedy.** Tick *Replay* and the network rehearses one
+  example drawn from a memory buffer alongside each incoming example. The
+  buffer is filled by reservoir sampling over the training sets, so it holds a
+  uniform sample of everything seen so far without ever being told where the
+  task boundaries are: with two tasks and fifty slots it settles near a 26/24
+  split by itself. Its examples are drawn solid on the heat map, which shows
+  how few of them are enough to hold the earlier boundary in place. The *mem*
+  figure beside each task counts the buffered examples that came from it.
 - **The metrics the literature reports.** Below the heat map sits the accuracy
   matrix: row *after Ti* holds the accuracy on every task at the moment
   training on task *i* ended, and row *now* holds the current accuracies. The
@@ -49,6 +57,11 @@ a good place to watch a boundary being overwritten rather than read about it.
    the point: nothing in plain SGD accumulates.
 5. Read the matrix out loud before reading the four figures. Students who have
    seen the cells produce the numbers stop treating the numbers as magic.
+6. Back to the quarter turn, then tick *Replay*. On one run of thirty epochs
+   per task, backward transfer went from -0.148 to -0.040 and average accuracy
+   from 0.926 to 0.966, with fifty remembered examples out of five hundred.
+   Then drag the memory size down to ten and back up, and let the class watch
+   where the curve stops being worth the memory.
 
 ## A note on the two task case
 
@@ -62,6 +75,25 @@ Worth saying in class, so that the coincidence is not mistaken for a rule.
 Forward transfer is often negative here, and that is not a bug. Training on two
 moons leaves a boundary that is actively wrong for the quarter turn version, so
 the network starts the second task below the accuracy of an untrained one.
+
+## Why replay cannot rescue the half turn
+
+The half turn returns the same points with both labels swapped, so the two
+tasks are logical negations of each other. Any classifier whatsoever scores
+`acc(T1) + acc(T2) = 1` on them. Average accuracy is therefore pinned at 0.5,
+and no amount of replay, regularisation or capacity can move it: a method can
+only choose where on that trade-off to sit.
+
+Turning replay on against the half turn makes the point. On one run the network
+ended at 0.04 on the first task and 0.95 on the second, for an average of 0.496.
+Replay did not split the difference; the second task simply outvoted the buffer,
+because it supplies every incoming example while the buffer supplies a sample
+of which roughly half belongs to the second task anyway.
+
+This is worth separating from forgetting explicitly. Forgetting is a method
+failing to retain what it could have retained. The half turn is a task pair
+with no joint solution, and recognising the difference is most of what makes
+continual learning results readable.
 
 ## Original README
 

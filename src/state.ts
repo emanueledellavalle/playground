@@ -116,6 +116,8 @@ export class State {
     {name: "epochsPerTask", type: Type.NUMBER},
     {name: "cyclic", type: Type.BOOLEAN},
     {name: "showPastTasks", type: Type.BOOLEAN},
+    {name: "replay", type: Type.BOOLEAN},
+    {name: "bufferSize", type: Type.NUMBER},
     {name: "regDataset", type: Type.OBJECT, keyMap: regDatasets},
     {name: "learningRate", type: Type.NUMBER},
     {name: "regularizationRate", type: Type.NUMBER},
@@ -180,6 +182,10 @@ export class State {
   cyclic = false;
   /** Whether the heat map also shows the points of the other tasks. */
   showPastTasks = true;
+  /** Whether to rehearse examples from a memory buffer while training. */
+  replay = false;
+  /** How many examples that buffer holds. */
+  bufferSize = 50;
   regDataset: dataset.DataGenerator = dataset.regressPlane;
   seed: string;
 

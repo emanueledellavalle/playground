@@ -220,6 +220,16 @@ limitations under the License.
             <input type="checkbox" id="cyclic" class="mdl-checkbox__input">
             <span class="mdl-checkbox__label label">Cycle tasks</span>
           </label>
+          <label class="mdl-checkbox mdl-js-checkbox mdl-js-ripple-effect" for="replay">
+            <input type="checkbox" id="replay" class="mdl-checkbox__input">
+            <span class="mdl-checkbox__label label">Replay</span>
+          </label>
+          <div class="ui-bufferSize">
+            <label for="bufferSize">Memory size:&nbsp;&nbsp;<span class="value">XX</span></label>
+            <p class="slider">
+              <input class="mdl-slider mdl-js-slider" type="range" id="bufferSize" min="10" max="250" step="10">
+            </p>
+          </div>
           <label class="mdl-checkbox mdl-js-checkbox mdl-js-ripple-effect" for="show-past-tasks">
             <input type="checkbox" id="show-past-tasks" class="mdl-checkbox__input" checked>
             <span class="mdl-checkbox__label label">Show other tasks</span>
