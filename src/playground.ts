@@ -739,7 +739,8 @@ function drawNetwork(network: nn.Node[][]): void {
       for (let j = 0; j < node.inputLinks.length; j++) {
         let link = node.inputLinks[j];
         let path: SVGPathElement = drawLink(link, node2coord, network,
-            container, j === 0, j, node.inputLinks.length).node() as any;
+            container, j === 0, j, node.inputLinks.length,
+            layerIdx).node() as any;
         // Show callout to weights.
         let prevLayer = network[layerIdx - 1];
         let lastNodePrevLayer = prevLayer[prevLayer.length - 1];
@@ -770,7 +771,7 @@ function drawNetwork(network: nn.Node[][]): void {
   for (let i = 0; i < node.inputLinks.length; i++) {
     let link = node.inputLinks[i];
     drawLink(link, node2coord, network, container, i === 0, i,
-        node.inputLinks.length);
+        node.inputLinks.length, numLayers - 1);
   }
   // Adjust the height of the svg.
   svg.attr("height", maxY);
@@ -782,6 +783,7 @@ function drawNetwork(network: nn.Node[][]): void {
     getRelativeHeight(d3.select("#network"))
   );
   d3.select(".column.features").style("height", height + "px");
+  updateFrozenLinksUI();
 }
 
 function getRelativeHeight(selection) {
@@ -830,6 +832,32 @@ function addPlusMinusControl(x: number, layerIdx: number) {
   div.append("div").text(
     state.networkShape[i] + " neuron" + suffix
   );
+
+  // Freezing holds this layer's weights and biases fixed while the rest of the
+  // network goes on learning. It takes effect immediately and does not reset
+  // the network, because freezing a layer partway through training is the
+  // whole point.
+  let freezeRow = div.append("div").attr("class", "freeze-layer");
+  let icon = freezeRow.append("i")
+      .attr("class", "material-icons")
+      .attr("title",
+          "Freeze this layer: its weights and biases stop being updated, " +
+          "while the layers before and after it keep learning.")
+      .on("click", () => {
+        setLayerFrozen(layerIdx, !isLayerFrozen(layerIdx));
+        state.serialize();
+        userHasInteracted();
+        parametersChanged = true;
+        renderFreeze();
+        updateFrozenLinksUI();
+      });
+
+  function renderFreeze() {
+    let frozen = isLayerFrozen(layerIdx);
+    icon.text(frozen ? "lock" : "lock_open");
+    div.classed("frozen", frozen);
+  }
+  renderFreeze();
 }
 
 function updateHoverCard(type: HoverType, nodeOrLink?: nn.Node | nn.Link,
@@ -882,7 +910,7 @@ function updateHoverCard(type: HoverType, nodeOrLink?: nn.Node | nn.Link,
 function drawLink(
     input: nn.Link, node2coord: {[id: string]: {cx: number, cy: number}},
     network: nn.Node[][], container,
-    isFirst: boolean, index: number, length: number) {
+    isFirst: boolean, index: number, length: number, destLayerIdx?: number) {
   let line = container.insert("path", ":first-child");
   let source = node2coord[input.source.id];
   let dest = node2coord[input.dest.id];
@@ -899,7 +927,7 @@ function drawLink(
   let diagonal = d3.svg.diagonal().projection(d => [d.y, d.x]);
   line.attr({
     "marker-start": "url(#markerArrow)",
-    class: "link",
+    class: destLayerIdx != null ? `link link-to-${destLayerIdx}` : "link",
     id: "link" + input.source.id + "-" + input.dest.id,
     d: diagonal(datum, 0)
   });
@@ -1221,6 +1249,7 @@ function trainOnPoint(point: Example2D): void {
 
 function oneStep(): void {
   iter++;
+  let frozen = frozenLayerFlags();
   // Move to the next task when the schedule says so.
   let idx = currentTaskIdx();
   if (idx !== activeTaskIdx) {
@@ -1241,7 +1270,8 @@ function oneStep(): void {
       trainOnPoint(drawn.point);
     }
     if ((i + 1) % state.batchSize === 0) {
-      nn.updateWeights(network, state.learningRate, state.regularizationRate);
+      nn.updateWeights(network, state.learningRate, state.regularizationRate,
+          frozen);
     }
   });
   // Compute the loss on the active task, and on every task seen so far. The
@@ -1458,6 +1488,41 @@ function currentTaskIdx(): number {
   let block = Math.floor(iter / state.epochsPerTask);
   return state.cyclic ?
       block % tasks.length : Math.min(block, tasks.length - 1);
+}
+
+function isLayerFrozen(layerIdx: number): boolean {
+  return state.frozenLayers.indexOf(layerIdx) !== -1;
+}
+
+function setLayerFrozen(layerIdx: number, frozen: boolean): void {
+  let at = state.frozenLayers.indexOf(layerIdx);
+  if (frozen && at === -1) {
+    state.frozenLayers.push(layerIdx);
+  } else if (!frozen && at !== -1) {
+    state.frozenLayers.splice(at, 1);
+  }
+}
+
+/**
+ * A flag per network layer, true where that layer is held fixed. Indices left
+ * over from a deeper network are ignored rather than carried along.
+ */
+function frozenLayerFlags(): boolean[] {
+  let flags: boolean[] = [];
+  state.frozenLayers.forEach(layerIdx => {
+    if (layerIdx >= 1 && layerIdx <= state.numHiddenLayers) {
+      flags[layerIdx] = true;
+    }
+  });
+  return flags;
+}
+
+/** Fades the links coming into every frozen layer. */
+function updateFrozenLinksUI(): void {
+  d3.selectAll("#network path.link").classed("frozen", false);
+  state.frozenLayers.forEach(layerIdx => {
+    d3.selectAll(`#network path.link-to-${layerIdx}`).classed("frozen", true);
+  });
 }
 
 /** Whether examples are being rehearsed from the buffer. */

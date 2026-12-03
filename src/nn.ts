@@ -328,14 +328,37 @@ export function backProp(network: Node[][], target: number,
   }
 }
 
+/** Throws away the gradient accumulated for a layer without applying it. */
+function discardAccumulatedDers(layer: Node[]): void {
+  for (let i = 0; i < layer.length; i++) {
+    let node = layer[i];
+    node.accInputDer = 0;
+    node.numAccumulatedDers = 0;
+    for (let j = 0; j < node.inputLinks.length; j++) {
+      let link = node.inputLinks[j];
+      link.accErrorDer = 0;
+      link.numAccumulatedDers = 0;
+    }
+  }
+}
+
 /**
  * Updates the weights of the network using the previously accumulated error
  * derivatives.
+ *
+ * @param frozenLayers Optional flag per layer index. A layer marked true keeps
+ *     its weights and biases: the gradient accumulated for it is discarded
+ *     instead of being applied. Back propagation has already run through that
+ *     layer, so the layers before it go on learning as usual.
  */
 export function updateWeights(network: Node[][], learningRate: number,
-    regularizationRate: number) {
+    regularizationRate: number, frozenLayers?: boolean[]) {
   for (let layerIdx = 1; layerIdx < network.length; layerIdx++) {
     let currentLayer = network[layerIdx];
+    if (frozenLayers != null && frozenLayers[layerIdx]) {
+      discardAccumulatedDers(currentLayer);
+      continue;
+    }
     for (let i = 0; i < currentLayer.length; i++) {
       let node = currentLayer[i];
       // Update the node's bias.

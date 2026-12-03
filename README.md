@@ -29,6 +29,13 @@ a good place to watch a boundary being overwritten rather than read about it.
   split by itself. Its examples are drawn solid on the heat map, which shows
   how few of them are enough to hold the earlier boundary in place. The *mem*
   figure beside each task counts the buffered examples that came from it.
+- **Freezing whole layers.** A small lock sits under the neuron count of each
+  hidden layer. Clicking it holds that layer's weights and biases fixed while
+  the rest of the network goes on learning, and the links feeding it fade so
+  the frozen part is visible at a glance. It takes effect at once and does not
+  reset the network, because locking a layer partway through the sequence is
+  the case worth showing: train the first task, freeze the features, then let
+  only what is left adapt to the second.
 - **The metrics the literature reports.** Below the heat map sits the accuracy
   matrix: row *after Ti* holds the accuracy on every task at the moment
   training on task *i* ended, and row *now* holds the current accuracies. The
@@ -57,11 +64,44 @@ a good place to watch a boundary being overwritten rather than read about it.
    the point: nothing in plain SGD accumulates.
 5. Read the matrix out loud before reading the four figures. Students who have
    seen the cells produce the numbers stop treating the numbers as magic.
-6. Back to the quarter turn, then tick *Replay*. On one run of thirty epochs
+6. Train the first task, then lock the first hidden layer just as the switch
+   happens. Ask the class to predict what that does to each task before
+   running it. Most will predict the first task is now safe.
+7. Back to the quarter turn, then tick *Replay*. On one run of thirty epochs
    per task, backward transfer went from -0.148 to -0.040 and average accuracy
    from 0.926 to 0.966, with fifty remembered examples out of five hundred.
    Then drag the memory size down to ten and back up, and let the class watch
    where the curve stops being worth the memory.
+
+## Freezing does not protect the first task, and that is the lesson
+
+The obvious guess is that freezing the early layers protects what the first
+task learnt. Three runs of the same configuration say otherwise. Two moons
+against the quarter turn, thirty epochs per task, nothing frozen until the
+switch, then:
+
+| frozen at the switch | backward transfer | accuracy on T1 | accuracy on T2 |
+|---|---|---|---|
+| nothing | -0.100 | 0.79 | 1.00 |
+| first hidden layer | -0.220 | 0.73 | 0.94 |
+| both hidden layers | -0.200 | 0.70 | 0.94 |
+
+Freezing made forgetting worse, not better, and even with both hidden layers
+locked the network still fitted the second task to 0.94. These are single runs
+and the figures move by a few hundredths between them, so repeat them in class
+rather than quoting them.
+
+The mechanism is worth drawing out. What encodes the first task's decision is
+not only the features; it is also the mapping from those features to the
+output. The output layer is never frozen, and on this network it is three
+numbers. Three numbers are enough to flip the decision, so the first task is
+overwritten whatever the trunk is doing. Freeze everything and nothing learns
+at all.
+
+That is the honest route into why parameter isolation methods do not simply
+freeze shared weights. They give each task parameters of its own, whether by
+masking, by allocating separate units or by growing the network. Students who
+have watched freezing fail here have a reason to want that.
 
 ## A note on the two task case
 

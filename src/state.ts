@@ -118,6 +118,7 @@ export class State {
     {name: "showPastTasks", type: Type.BOOLEAN},
     {name: "replay", type: Type.BOOLEAN},
     {name: "bufferSize", type: Type.NUMBER},
+    {name: "frozenLayers", type: Type.ARRAY_NUMBER},
     {name: "regDataset", type: Type.OBJECT, keyMap: regDatasets},
     {name: "learningRate", type: Type.NUMBER},
     {name: "regularizationRate", type: Type.NUMBER},
@@ -186,6 +187,8 @@ export class State {
   replay = false;
   /** How many examples that buffer holds. */
   bufferSize = 50;
+  /** Indices of the hidden layers whose parameters are held fixed. */
+  frozenLayers: number[] = [];
   regDataset: dataset.DataGenerator = dataset.regressPlane;
   seed: string;
 
