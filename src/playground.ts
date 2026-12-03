@@ -195,6 +195,20 @@ let tasks: Task[] = [];
 let activeTaskIdx = 0;
 /** Test loss on every task, recomputed at each step. */
 let lossPerTask: number[] = [];
+/** Test accuracy on every task, recomputed at each step. */
+let accPerTask: number[] = [];
+/**
+ * The accuracy matrix of the continual learning literature. Row i holds the
+ * accuracy on every task, measured when training on task i ended. Rows are
+ * frozen at each task switch; the accuracies for the task in progress are
+ * read from accPerTask instead.
+ */
+let accMatrix: number[][] = [];
+/** Accuracy on every task at initialisation, the baseline forward transfer
+ * is measured against. */
+let baselineAcc: number[] = [];
+/** How many task switches have happened since the last reset. */
+let switchCount = 0;
 
 function makeGUI() {
   d3.select("#reset-button").on("click", () => {
@@ -915,6 +929,27 @@ function updateDecisionBoundary(network: nn.Node[][], firstTime: boolean) {
   }
 }
 
+/**
+ * Fraction of points the network puts on the correct side of the boundary.
+ * The continual learning metrics are defined on accuracy rather than loss, so
+ * this is what feeds them.
+ */
+function getAccuracy(network: nn.Node[][], dataPoints: Example2D[]): number {
+  if (dataPoints.length === 0) {
+    return 0;
+  }
+  let correct = 0;
+  for (let i = 0; i < dataPoints.length; i++) {
+    let dataPoint = dataPoints[i];
+    let input = constructInput(dataPoint.x, dataPoint.y);
+    let output = nn.forwardProp(network, input);
+    if ((output >= 0) === (dataPoint.label >= 0)) {
+      correct++;
+    }
+  }
+  return correct / dataPoints.length;
+}
+
 function getLoss(network: nn.Node[][], dataPoints: Example2D[]): number {
   let loss = 0;
   for (let i = 0; i < dataPoints.length; i++) {
@@ -964,6 +999,7 @@ function updateUI(firstStep = false) {
   lineChart.addDataPoint(
       isContinual() ? lossPerTask : [lossTrain, lossTest]);
   updateTaskLossUI(humanReadable);
+  updateClMetricsUI();
 }
 
 /** Writes one loss figure per task, next to the chart. */
@@ -979,10 +1015,126 @@ function updateTaskLossUI(format: (n: number) => string): void {
     let color = TASK_COLORS[i % TASK_COLORS.length];
     let active = i === activeTaskIdx ? " &#9664;" : "";
     return `<span class="swatch" style="background:${color}"></span>` +
-        `Task ${i + 1} (${task.key}): ` +
-        `<span class="value">${format(lossPerTask[i] || 0)}</span>${active}`;
+        `T${i + 1} ${task.key}: loss ` +
+        `<span class="value">${format(lossPerTask[i] || 0)}</span>` +
+        ` &middot; acc <span class="value">` +
+        `${(accPerTask[i] || 0).toFixed(2)}</span>${active}`;
   });
   rows.exit().remove();
+}
+
+type ClMetrics = {
+  /** Mean accuracy over the tasks seen so far. */
+  avgAccuracy: number;
+  /** Mean change on earlier tasks since each was learnt. Negative is forgetting. */
+  backwardTransfer: number;
+  /** Mean head start on each task from having trained on the earlier ones. */
+  forwardTransfer: number;
+  /** Mean drop from the best accuracy ever reached on each earlier task. */
+  forgetting: number;
+  /** False until the first task switch, when the transfer terms mean nothing. */
+  defined: boolean;
+};
+
+/**
+ * The four figures the continual learning literature reports, following
+ * Lopez-Paz and Ranzato for transfer and Chaudhry et al. for forgetting.
+ *
+ * They are computed over the tasks seen so far rather than at the very end of
+ * the sequence, so that they can be watched while training runs. On the last
+ * task of a single pass the values coincide with the usual definitions.
+ */
+function computeClMetrics(): ClMetrics {
+  let k = Math.min(switchCount, Math.max(tasks.length - 1, 0));
+  let avg = 0;
+  for (let j = 0; j <= k; j++) {
+    avg += accPerTask[j] || 0;
+  }
+  avg /= (k + 1);
+
+  if (k === 0) {
+    return {
+      avgAccuracy: avg, backwardTransfer: 0, forwardTransfer: 0,
+      forgetting: 0, defined: false
+    };
+  }
+
+  let bwt = 0;
+  let forgetting = 0;
+  for (let j = 0; j < k; j++) {
+    bwt += accPerTask[j] - accMatrix[j][j];
+    // The best this task ever reached, over every row recorded before the
+    // current one.
+    let best = accMatrix[j][j];
+    for (let l = j; l < k; l++) {
+      best = Math.max(best, accMatrix[l][j]);
+    }
+    forgetting += best - accPerTask[j];
+  }
+
+  let fwt = 0;
+  for (let j = 1; j <= k; j++) {
+    fwt += accMatrix[j - 1][j] - baselineAcc[j];
+  }
+
+  return {
+    avgAccuracy: avg,
+    backwardTransfer: bwt / k,
+    forwardTransfer: fwt / k,
+    forgetting: forgetting / k,
+    defined: true
+  };
+}
+
+/**
+ * Draws the accuracy matrix and the four summary figures. The matrix is there
+ * because the definitions are hard to hold in the head and easy to read off a
+ * table: every figure below it is a combination of these cells.
+ */
+function updateClMetricsUI(): void {
+  let container = d3.select("#cl-metrics");
+  container.style("display", isContinual() ? null : "none");
+  if (!isContinual()) {
+    return;
+  }
+
+  let k = Math.min(switchCount, tasks.length - 1);
+  let head = tasks.map((task, j) => `<th>T${j + 1}</th>`).join("");
+  let rows = "";
+  for (let i = 0; i < k; i++) {
+    let cells = tasks.map((task, j) =>
+        `<td>${accMatrix[i][j].toFixed(2)}</td>`).join("");
+    rows += `<tr><th>after T${i + 1}</th>${cells}</tr>`;
+  }
+  rows += `<tr class="now"><th>now</th>` +
+      tasks.map((task, j) =>
+          `<td>${(accPerTask[j] || 0).toFixed(2)}</td>`).join("") +
+      `</tr>`;
+
+  let m = computeClMetrics();
+  let signed = (v: number) =>
+      m.defined ? (v >= 0 ? "+" : "\u2212") + Math.abs(v).toFixed(3) : "\u2014";
+  let plain = (v: number) => m.defined ? v.toFixed(3) : "\u2014";
+
+  let scores = [
+    ["Average accuracy", m.avgAccuracy.toFixed(3),
+     "Mean accuracy over the tasks seen so far."],
+    ["Backward transfer", signed(m.backwardTransfer),
+     "How much the earlier tasks changed since each was learnt. Negative means forgetting."],
+    ["Forward transfer", signed(m.forwardTransfer),
+     "How much training on the earlier tasks helped a task before it was seen, " +
+     "compared with the untrained network."],
+    ["Forgetting", plain(m.forgetting),
+     "Mean drop from the best accuracy ever reached on each earlier task. " +
+     "With two tasks this is exactly the opposite of backward transfer."]
+  ].map(entry =>
+      `<tr title="${entry[2]}"><th>${entry[0]}</th><td>${entry[1]}</td></tr>`
+  ).join("");
+
+  container.html(
+      `<div class="cl-title">Accuracy per task</div>` +
+      `<table class="acc-matrix"><tr><th></th>${head}</tr>${rows}</table>` +
+      `<table class="cl-scores">${scores}</table>`);
 }
 
 /**
@@ -1022,6 +1174,10 @@ function oneStep(): void {
   // Move to the next task when the schedule says so.
   let idx = currentTaskIdx();
   if (idx !== activeTaskIdx) {
+    // accPerTask still holds the accuracies measured at the end of training on
+    // the task being left, which is exactly what row activeTaskIdx records.
+    accMatrix[activeTaskIdx] = accPerTask.slice();
+    switchCount++;
     selectTask(idx);
     lineChart.addMarker();
   }
@@ -1039,6 +1195,7 @@ function oneStep(): void {
   lossTrain = getLoss(network, trainData);
   lossTest = getLoss(network, testData);
   lossPerTask = tasks.map(task => getLoss(network, task.test));
+  accPerTask = tasks.map(task => getAccuracy(network, task.test));
   updateUI();
 }
 
@@ -1081,6 +1238,12 @@ function reset(onStartup=false) {
   lossTrain = getLoss(network, trainData);
   lossTest = getLoss(network, testData);
   lossPerTask = tasks.map(task => getLoss(network, task.test));
+  // Accuracy before any training is the baseline forward transfer is read
+  // against, so it has to be taken on the freshly built network.
+  baselineAcc = tasks.map(task => getAccuracy(network, task.test));
+  accPerTask = baselineAcc.slice();
+  accMatrix = tasks.map(() => tasks.map(() => 0));
+  switchCount = 0;
   drawNetwork(network);
   updateUI(true);
 };

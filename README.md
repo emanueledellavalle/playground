@@ -21,6 +21,15 @@ a good place to watch a boundary being overwritten rather than read about it.
 - **The other task, faded.** The heat map keeps drawing the points of the tasks
   the network is no longer being trained on, so the boundary can be read
   against data it used to fit.
+- **The metrics the literature reports.** Below the heat map sits the accuracy
+  matrix: row *after Ti* holds the accuracy on every task at the moment
+  training on task *i* ended, and row *now* holds the current accuracies. The
+  four figures under it are all combinations of those cells: average accuracy,
+  backward transfer and forward transfer as defined by Lopez-Paz and Ranzato,
+  and forgetting as defined by Chaudhry et al. They are computed over the tasks
+  seen so far rather than only at the end, so they can be watched while
+  training runs, and on the last task of a single pass they coincide with the
+  usual definitions. Hovering a name shows what it measures.
 - **Two moons, and rotated copies of it.** Two moons against two moons turned by
   a quarter turn is a domain-incremental pair: same shape, different
   orientation, and a single network can fit both. Any accuracy lost on the
@@ -38,6 +47,21 @@ a good place to watch a boundary being overwritten rather than read about it.
    Use it to separate interference from genuine contradiction.
 4. Turn on cyclic mode and let it run. The curves saw back and forth, which is
    the point: nothing in plain SGD accumulates.
+5. Read the matrix out loud before reading the four figures. Students who have
+   seen the cells produce the numbers stop treating the numbers as magic.
+
+## A note on the two task case
+
+With two tasks, forgetting is exactly the opposite of backward transfer: both
+reduce to the gap between the accuracy on the first task when it was learnt and
+its accuracy now. The two definitions only come apart from three tasks on, when
+backward transfer keeps comparing against the accuracy at the moment each task
+was learnt while forgetting compares against the best that task ever reached.
+Worth saying in class, so that the coincidence is not mistaken for a rule.
+
+Forward transfer is often negative here, and that is not a bug. Training on two
+moons leaves a boundary that is actively wrong for the quarter turn version, so
+the network starts the second task below the accuracy of an untrained one.
 
 ## Original README
 

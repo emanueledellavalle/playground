@@ -1052,3 +1052,64 @@ footer .links a:hover {
   font-weight: 500;
   color: #333;
 }
+
+/* Continual learning metrics: the accuracy matrix and the four summary
+   figures computed from it. */
+#cl-metrics {
+  clear: both;
+  padding-top: 10px;
+  margin: 0 0 12px 0;
+  font-size: 11px;
+  color: #777;
+}
+
+#cl-metrics .cl-title {
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 10px;
+  color: #999;
+  margin-bottom: 3px;
+}
+
+#cl-metrics table {
+  border-collapse: collapse;
+  margin-bottom: 6px;
+}
+
+#cl-metrics th {
+  font-weight: 400;
+  text-align: left;
+  color: #999;
+  padding: 1px 8px 1px 0;
+  white-space: nowrap;
+}
+
+#cl-metrics td {
+  text-align: right;
+  padding: 1px 8px 1px 0;
+  font-variant-numeric: tabular-nums;
+  color: #333;
+}
+
+#cl-metrics .acc-matrix th {
+  text-align: right;
+}
+
+#cl-metrics .acc-matrix tr:first-child th {
+  color: #bbb;
+}
+
+#cl-metrics .acc-matrix tr.now th,
+#cl-metrics .acc-matrix tr.now td {
+  border-top: 1px solid #ddd;
+  font-weight: 500;
+  color: #333;
+}
+
+#cl-metrics .cl-scores th {
+  cursor: help;
+}
+
+#cl-metrics .cl-scores td {
+  font-weight: 500;
+}
